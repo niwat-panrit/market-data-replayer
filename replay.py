@@ -8,8 +8,6 @@ from fix_message_parser import FixMessageParser
 from fix_constant import *
 from market_data_inspector import MarketDataInspector
 
-PARSE_FIX_MSG_TYPES = ["X", "f", "W", "V", "A"]
-
 def extract_fix_from_line(line: str) -> Optional[str]:
     """
     Extract FIX message starting from '8=FIX'.
@@ -57,7 +55,6 @@ def extract_log_timestamp(line: str) -> Optional[str]:
 
 def replay_market_data(
     log_path: str,
-    symbol: str,
     mdreqid: str,
     parser: FixMessageParser, 
     md_handler: MarketDataHandler
@@ -66,6 +63,8 @@ def replay_market_data(
     Read FIX log and feed matching market data messages into parser.
     """
 
+    mdreqid_filter = f"{FIX_MDREQID_TAG}={mdreqid}"
+
     with open(log_path, "r", encoding="utf-8", errors="ignore") as f:
         for line_no, line in enumerate(f, start=1):
             line = line.strip()
@@ -73,8 +72,12 @@ def replay_market_data(
                 continue
 
             fix_raw = extract_fix_from_line(line)
+
             if not fix_raw:
                 continue # Skip lines without FIX message
+
+            if mdreqid_filter not in fix_raw:
+                continue # Filter out lines by MDReqID
 
             print(line)
 
@@ -82,21 +85,11 @@ def replay_market_data(
             fix_fields = parser.parse(fix_raw)
             print(f"fix_fields: {fix_fields}")
 
-            # Filter market data messages
-            if fix_fields.get(FIX_MSG_TYPE_TAG) not in PARSE_FIX_MSG_TYPES:
-                continue
+            if not len(fix_fields): # empty set represent
+                print(f"Skip: {fix_raw}\n")
+                continue # Not supported FIX message
 
-            # Filter by Symbol (55) and MDReqID (262)
-            if fix_fields.get(FIX_SYMBOL_TAG) != symbol:
-                continue
-
-            # Filter market data request
-            if fix_fields.get(FIX_MDREQID_TAG) != mdreqid:
-                continue
-
-            # # Line by line manual debugging
-            # print(fix_raw)
-            # print(fix_fields)
+            # Line by line manual debugging
             # input("Enter to continue...")
 
             log_timestamp = extract_log_timestamp(line)
@@ -108,23 +101,16 @@ def replay_market_data(
                 log_timestamp=log_timestamp
             )
 
+            print()
+
 if __name__ == "__main__":
-    if len(sys.argv) != 5:
-        print("Usage: python replay.py FIX-MD.log SYMBOL dep|sum MIC")
+    if len(sys.argv) != 3:
+        print("Usage: python replay.py FIX-MD.log MDReqID")
         sys.exit(1)
 
     # Read input from command-line arguments
     log_file = sys.argv[1]
-    symbol = sys.argv[2]
-    mdreqid_prefix = sys.argv[3]
-    mic = sys.argv[4]
-
-    # Prepare input
-    print(f"Log_file:: {log_file} Symbol: {symbol} MDReqID_prefix: {mdreqid_prefix} MIC: {mic}\n")
-    if not (mdreqid_prefix in ['dep', 'sum']):
-        print(f"Invalid MDReqID prefix: either dep OR sum")
-        sys.exit(2)
-    mdreqid = f"{mdreqid_prefix}-{symbol}@{mic}"
+    mdreqid = sys.argv[2]
 
     # Prepare dependency handlers
     printer = MarketDataPrinterConsole()
@@ -135,7 +121,6 @@ if __name__ == "__main__":
     # Begin replaying messages
     replay_market_data(
         log_path=log_file,
-        symbol=symbol,
         mdreqid=mdreqid,
         parser=parser,
         md_handler=md_handler

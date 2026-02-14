@@ -58,17 +58,17 @@ class MarketDataHandlerByPosition(MarketDataHandler):
         md_entries = fix_msg.get("MDEntries", [])
 
         for entry in md_entries:
-            side = entry.get("269")
+            entry_type = entry.get(FIX_MDENTRYTYPE_TAG)
             pos = entry.get("290")
 
-            if side not in ("0", "1"):
-                print(f"Skip MDEntry: {entry}")
+            if entry_type not in ("0", "1"):
+                print(f"Skip MDEntry={entry}")
                 continue
 
             if pos is None:
                 raise ValueError(f"MDEntryPositionNo<290> missing of incorrect: {entry}")
 
-            book = self.bids if side == "0" else self.asks
+            book = self.bids if entry_type == "0" else self.asks
 
             position = int(pos) - 1  # convert to 0-based
 
@@ -77,11 +77,12 @@ class MarketDataHandlerByPosition(MarketDataHandler):
                 "size": float(entry.get("271", 0))
             }
 
-            # Ensure list is large enough
-            while len(book) <= position:
-                book.append({"price": 0.0, "size": 0.0})
+            book.insert(position, level)
 
-            book[position] = level
+            # # Ensure list is large enough
+            # while len(book) <= position:
+            #     book.append({"price": 0.0, "size": 0.0})
+            # book[position] = level
 
 
     def _on_incremental_refresh(self, fix_msg: Dict):
@@ -122,6 +123,9 @@ class MarketDataHandlerByPosition(MarketDataHandler):
             elif action == "2":      # Delete
                 self._delete(book, position)
 
+            else:
+                print(f"Skip: MDEntry={entry}")
+
 
     # ==========================================
     # Position-based operations for MarketDataIncrementalRefresh actions
@@ -133,6 +137,8 @@ class MarketDataHandlerByPosition(MarketDataHandler):
             "size": float(entry.get("271", 0))
         }
 
+        print(f"Inserting {level} at {position}...")
+
         if position >= len(book):
             book.append(level)
         else:
@@ -141,14 +147,21 @@ class MarketDataHandlerByPosition(MarketDataHandler):
     def _update(self, book: List[Dict], position: int, entry: Dict):
         total_level = len(book)
 
+        level = book[position]
+        print(f"Updating {level} at {position} with {entry}...")
+
         if 0 <= position < total_level:
-            book[position]["price"] = float(entry.get("270", 0))
-            book[position]["size"] = float(entry.get("271", 0))
+            level["price"] = float(entry.get("270", 0))
+            level["size"] = float(entry.get("271", 0))
+            book[position] = level
         else:
             raise IndexError(f"Total level {total_level}, position {position}")
 
     def _delete(self, book: List[Dict], position: int):
         total_level = len(book)
+
+        level = book[position]
+        print(f"Deleting {level} at {position}...")
 
         if 0 <= position < total_level:
             book.pop(position)

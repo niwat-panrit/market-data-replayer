@@ -26,7 +26,7 @@ class MarketDataPrinterConsole(MarketDataPrinter):
             for level in bids:
                 print(f"{self._get_size(level).rjust(self.QTY_PAD_SIZE)}{self._get_price(level).rjust(self.PX_PAD_SIZE)}")
 
-        print("==============================================================\n")
+        print("==============================================================")
 
 
     def _get_price(self, level: Dict) -> str:
